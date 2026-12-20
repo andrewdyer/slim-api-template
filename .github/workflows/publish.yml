@@ -5,13 +5,19 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: read
+  # Write, as sending the deploy event (repository_dispatch) needs it.
+  contents: write
   packages: write
 
 jobs:
   publish:
     name: Publish
     runs-on: ubuntu-latest
+
+    env:
+      # The platforms the image is built for. Drop linux/arm64 to publish faster, at the cost of
+      # emulation on Apple Silicon and other arm64 hosts.
+      PLATFORMS: linux/amd64,linux/arm64
 
     steps:
       - name: Checkout
@@ -24,24 +30,38 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Build and push Docker image
+      # QEMU lets the amd64 runner build the arm64 image too; Buildx builds both and pushes one
+      # multi-platform image, so Docker pulls the native one on Intel and Apple Silicon alike.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Work out the image and version
+        id: image
         run: |
           # Extract version from tag (e.g. v1.2.3 -> 1.2.3)
-          VERSION="${GITHUB_REF_NAME#v}"
-          REPO=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          IMAGE="ghcr.io/${REPO}"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "name=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
-          echo "Building and pushing $IMAGE:$VERSION..."
+      - name: Build and push the image for every platform
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}
+            ${{ steps.image.outputs.name }}:latest
 
-          docker build \
-            -t "$IMAGE:$VERSION" \
-            -t "$IMAGE:latest" \
-            .
+      - name: Check every platform was published
+        run: docker buildx imagetools inspect "${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}"
 
-          # Push both versioned and latest tags
-          docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
-
+      - name: Dispatch the deploy event
+        env:
+          VERSION: ${{ steps.image.outputs.version }}
+        run: |
           echo "Dispatching deploy event for $VERSION..."
 
           # Trigger downstream deploy workflow via repository dispatch.
