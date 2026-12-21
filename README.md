@@ -138,7 +138,7 @@ Development tooling is included for a consistent and reliable workflow:
 - **[PHP CS Fixer](https://github.com/PHP-CS-Fixer/PHP-CS-Fixer)** for automated code style enforcement.
 - **[swagger-php](https://github.com/zircote/swagger-php)** for generating an OpenAPI specification from PHP attributes.
 - **[Docker](https://www.docker.com/)** for containerised development and deployment environments.
-- **[GitHub Actions](https://github.com/features/actions)** CI (Continuous Integration) workflow that runs on pushes to main and pull requests, executing unit and integration tests.
+- **[GitHub Actions](https://github.com/features/actions)** CI (Continuous Integration) workflow that runs on pull requests that are ready for review and change more than documentation, executing unit and integration tests.
 
 These tools ensure code quality, reproducibility, and smooth collaboration.
 

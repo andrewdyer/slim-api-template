@@ -3,10 +3,12 @@ name: Test
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
 
 concurrency:
-  group: test-${{ github.event.pull_request.number }}
+  group: test-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -16,8 +18,8 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    timeout-minutes: 15
+    if: ${{ !startsWith(github.head_ref, 'release-please--') && !github.event.pull_request.draft }}
 
     env:
       DB_DRIVER: mysql
