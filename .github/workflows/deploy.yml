@@ -1,10 +1,17 @@
 name: Deploy
 
 on:
-  repository_dispatch:
-    types: [deploy]
+  workflow_run:
+    workflows: [Publish]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to deploy (e.g. "1.2.3")
+        required: true
+        type: string
 
-run-name: 'v${{ github.event.client_payload.version }}'
+run-name: ${{ github.event.workflow_run.head_branch || format('v{0}', inputs.version) }}
 
 permissions:
   contents: read
@@ -12,26 +19,32 @@ permissions:
 jobs:
   deploy:
     name: Deploy
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate deployment inputs
+      - name: Resolve deployment version
+        id: release
         env:
-          VERSION: ${{ github.event.client_payload.version }}
+          REQUESTED: ${{ inputs.version || github.event.workflow_run.head_branch }}
         run: |
+          # Extract version from tag (e.g. v1.2.3 -> 1.2.3)
+          VERSION="${REQUESTED#v}"
+
           if [[ -z "$VERSION" ]]; then
-            echo "❌ Missing deploy payload (version)"
+            echo "❌ Missing deployment version"
             exit 1
           fi
 
           echo "Version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Deploy app
         env:
-          VERSION: ${{ github.event.client_payload.version }}
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
           REPO=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
           IMAGE="ghcr.io/${REPO}"
