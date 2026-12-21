@@ -46,6 +46,7 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
+          # Build the same image name as the publish workflow, from the Composer package name
           OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           NAME=$(jq -er '.name' composer.json)
           IMAGE="ghcr.io/${OWNER}/${NAME#*/}"

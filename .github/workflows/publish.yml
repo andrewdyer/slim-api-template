@@ -36,8 +36,11 @@ jobs:
       - name: Resolve image name and version
         id: image
         run: |
+          # Lowercase the owner, as image names must be lowercase
           OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           REPOSITORY="${GITHUB_REPOSITORY#*/}"
+
+          # Read the name of the template this project came from, or nothing if the file was removed
           TEMPLATE=$(jq -r '.name' .template.json 2>/dev/null || true)
 
           # Extract image name from Composer package (e.g. acme/orders-api -> orders-api)
@@ -49,6 +52,7 @@ jobs:
             exit 1
           fi
 
+          # Stop a project that hasn't been renamed from publishing under the template's name
           if [[ "$NAME" == "$TEMPLATE" && "$REPOSITORY" != "$TEMPLATE" ]]; then
             echo "❌ composer.json still has the template's name: set \"name\" to this project's own"
             exit 1
@@ -72,8 +76,10 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}
         run: |
+          # List the platforms in the published image
           MANIFEST=$(docker buildx imagetools inspect "$IMAGE")
 
+          # Fail if any platform in PLATFORMS is missing from it
           for PLATFORM in ${PLATFORMS//,/ }; do
             if ! grep -qE "Platform: +${PLATFORM}$" <<< "$MANIFEST"; then
               echo "$IMAGE was not published for $PLATFORM"
