@@ -13,6 +13,9 @@ jobs:
     name: Publish
     runs-on: ubuntu-latest
 
+    env:
+      PLATFORMS: linux/amd64,linux/arm64
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,24 +27,46 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Build and push Docker image
+      - name: Setup QEMU for cross-platform builds
+        uses: docker/setup-qemu-action@v3
+
+      - name: Setup Docker Buildx for multi-platform images
+        uses: docker/setup-buildx-action@v3
+
+      - name: Resolve image name and version
+        id: image
         run: |
           # Extract version from tag (e.g. v1.2.3 -> 1.2.3)
-          VERSION="${GITHUB_REF_NAME#v}"
-          REPO=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          IMAGE="ghcr.io/${REPO}"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "name=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
-          echo "Building and pushing $IMAGE:$VERSION..."
+      - name: Build and push multi-platform Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}
+            ${{ steps.image.outputs.name }}:latest
 
-          docker build \
-            -t "$IMAGE:$VERSION" \
-            -t "$IMAGE:latest" \
-            .
+      - name: Verify every platform was published
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}
+        run: |
+          MANIFEST=$(docker buildx imagetools inspect "$IMAGE")
 
-          # Push both versioned and latest tags
-          docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
+          for PLATFORM in ${PLATFORMS//,/ }; do
+            if ! grep -qE "Platform: +${PLATFORM}$" <<< "$MANIFEST"; then
+              echo "$IMAGE was not published for $PLATFORM"
+              exit 1
+            fi
+          done
 
+      - name: Dispatch deploy event
+        env:
+          VERSION: ${{ steps.image.outputs.version }}
+        run: |
           echo "Dispatching deploy event for $VERSION..."
 
           # Trigger downstream deploy workflow via repository dispatch.
