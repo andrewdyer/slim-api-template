@@ -36,9 +36,27 @@ jobs:
       - name: Resolve image name and version
         id: image
         run: |
+          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          REPOSITORY="${GITHUB_REPOSITORY#*/}"
+          TEMPLATE=$(jq -r '.name' .template.json 2>/dev/null || true)
+
+          # Extract image name from Composer package (e.g. acme/orders-api -> orders-api)
+          NAME=$(jq -r '.name // empty' composer.json)
+          NAME="${NAME#*/}"
+
+          if [[ -z "$NAME" ]]; then
+            echo "❌ Missing \"name\" in composer.json"
+            exit 1
+          fi
+
+          if [[ "$NAME" == "$TEMPLATE" && "$REPOSITORY" != "$TEMPLATE" ]]; then
+            echo "❌ composer.json still has the template's name: set \"name\" to this project's own"
+            exit 1
+          fi
+
           # Extract version from tag (e.g. v1.2.3 -> 1.2.3)
           echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          echo "name=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          echo "name=ghcr.io/${OWNER}/${NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push multi-platform Docker image
         uses: docker/build-push-action@v6

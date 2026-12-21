@@ -33,6 +33,8 @@ cp .env.example .env
 
 Replace the placeholder values and configure the database connection for the local environment. Keep populated environment files out of version control.
 
+Set `name` in `composer.json` to the project's own, such as `acme/orders-api`. The part after the slash names the published Docker image: `ghcr.io/<repository owner>/orders-api`.
+
 ### Database
 
 The application can connect to any compatible database configured in `.env`. Alternatively, start the included development MySQL, Adminer, and Swagger UI containers:
