@@ -36,9 +36,31 @@ jobs:
       - name: Resolve image name and version
         id: image
         run: |
+          # Extract image name from Composer package (e.g. acme/orders-api -> orders-api)
+          NAME=$(jq -r '.name // empty' composer.json)
+          NAME="${NAME#*/}"
+
+          if [[ -z "$NAME" ]]; then
+            echo "❌ Missing \"name\" in composer.json"
+            exit 1
+          fi
+
+          # Read the name of the template this project came from, or nothing if the file was removed
+          TEMPLATE=$(jq -r '.name' .template.json 2>/dev/null || true)
+          REPOSITORY="${GITHUB_REPOSITORY#*/}"
+
+          # Stop a project that hasn't been renamed from publishing under the template's name
+          if [[ "$NAME" == "$TEMPLATE" && "$REPOSITORY" != "$TEMPLATE" ]]; then
+            echo "❌ composer.json still has the template's name: set \"name\" to this project's own"
+            exit 1
+          fi
+
+          # Lowercase the owner, as image names must be lowercase
+          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          echo "name=ghcr.io/${OWNER}/${NAME}" >> "$GITHUB_OUTPUT"
+
           # Extract version from tag (e.g. v1.2.3 -> 1.2.3)
           echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          echo "name=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - name: Build and push multi-platform Docker image
         uses: docker/build-push-action@v6
@@ -54,8 +76,10 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}
         run: |
+          # List the platforms in the published image
           MANIFEST=$(docker buildx imagetools inspect "$IMAGE")
 
+          # Fail if any platform in PLATFORMS is missing from it
           for PLATFORM in ${PLATFORMS//,/ }; do
             if ! grep -qE "Platform: +${PLATFORM}$" <<< "$MANIFEST"; then
               echo "$IMAGE was not published for $PLATFORM"
