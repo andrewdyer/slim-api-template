@@ -5,7 +5,6 @@ on:
     tags: ['v*']
 
 permissions:
-  # Write, as sending the deploy event (repository_dispatch) needs it.
   contents: write
   packages: write
 
@@ -15,8 +14,6 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      # The platforms the image is built for. Drop linux/arm64 to publish faster, at the cost of
-      # emulation on Apple Silicon and other arm64 hosts.
       PLATFORMS: linux/amd64,linux/arm64
 
     steps:
@@ -30,22 +27,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      # QEMU lets the amd64 runner build the arm64 image too; Buildx builds both and pushes one
-      # multi-platform image, so Docker pulls the native one on Intel and Apple Silicon alike.
-      - name: Set up QEMU
+      - name: Setup QEMU for cross-platform builds
         uses: docker/setup-qemu-action@v3
 
-      - name: Set up Docker Buildx
+      - name: Setup Docker Buildx for multi-platform images
         uses: docker/setup-buildx-action@v3
 
-      - name: Work out the image and version
+      - name: Resolve image name and version
         id: image
         run: |
           # Extract version from tag (e.g. v1.2.3 -> 1.2.3)
           echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           echo "name=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
-      - name: Build and push the image for every platform
+      - name: Build and push multi-platform Docker image
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -55,10 +50,20 @@ jobs:
             ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}
             ${{ steps.image.outputs.name }}:latest
 
-      - name: Check every platform was published
-        run: docker buildx imagetools inspect "${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}"
+      - name: Verify every platform was published
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.version }}
+        run: |
+          MANIFEST=$(docker buildx imagetools inspect "$IMAGE")
 
-      - name: Dispatch the deploy event
+          for PLATFORM in ${PLATFORMS//,/ }; do
+            if ! grep -qE "Platform: +${PLATFORM}$" <<< "$MANIFEST"; then
+              echo "$IMAGE was not published for $PLATFORM"
+              exit 1
+            fi
+          done
+
+      - name: Dispatch deploy event
         env:
           VERSION: ${{ steps.image.outputs.version }}
         run: |
