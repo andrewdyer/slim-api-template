@@ -46,14 +46,12 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          # Build the same image name as the publish workflow, from the Composer package name
-          OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          NAME=$(jq -er '.name' composer.json)
-          IMAGE="ghcr.io/${OWNER}/${NAME#*/}"
+          REPO=$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          IMAGE="ghcr.io/${REPO}"
 
           echo "Deploying $IMAGE:$VERSION..."
 
           # TODO: add your deployment logic here.
           # At this point the following variables are available:
           #   VERSION — the released version (e.g. "1.2.3")
-          #   IMAGE   — the GHCR image name, from composer.json "name" (e.g. "ghcr.io/your-github-org/slim-api-template")
+          #   IMAGE   — the GHCR image name (e.g. "ghcr.io/your-github-org/slim-api-template")
