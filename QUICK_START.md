@@ -33,6 +33,8 @@ cp .env.example .env
 
 Replace the placeholder values and configure the database connection for the local environment. Keep populated environment files out of version control.
 
+For how the application loads and uses these values, see [Configure the application](./docs/development/configuration.md).
+
 ### Database
 
 The application can connect to any compatible database configured in `.env`. Alternatively, start the included development MySQL, Adminer, and Swagger UI containers:
@@ -45,7 +47,7 @@ The development stack uses the `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, and 
 
 - MySQL on `127.0.0.1:3307`.
 - [Adminer](https://www.adminer.org/) at `http://127.0.0.1:8080` for managing the database in a browser.
-- [Swagger UI](https://swagger.io/tools/swagger-ui/) at `http://127.0.0.1:8081` for browsing the API's OpenAPI spec. Run `composer api-contract:generate` at least once first (see [README.md](./README.md#api-documentation)) so it has something to display.
+- [Swagger UI](https://swagger.io/tools/swagger-ui/) at `http://127.0.0.1:8081` for browsing the API's OpenAPI spec. Run `composer api-contract:generate` at least once first so it has something to display.
 
 In Adminer, use `mysql` as the server and the `DB_USERNAME`, `DB_PASSWORD`, and `DB_DATABASE` values from `.env` to connect.
 
@@ -66,5 +68,7 @@ php -S 127.0.0.1:8888 -t public public/index.php
 The API is available at `http://127.0.0.1:8888`.
 
 ## Documentation
+
+See the [project documentation](./docs/README.md) for the code structure and configuration.
 
 Learn about environment setup, testing, Docker, and the application architecture in the [template docs](https://docs.dyerlabs.co.uk/templates/slim-api-template/introduction).
